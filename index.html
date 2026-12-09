@@ -66,6 +66,9 @@ button:disabled{opacity:.4;cursor:default}
 .sens{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px}
 .sens b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:3.5ch}
 .sens input{flex:none;width:170px;min-height:44px;padding:0;border:0;background:none;accent-color:#f2c230}
+.flips{display:flex;flex-wrap:wrap;gap:4px 20px;justify-content:center;color:var(--mute);font-size:14px}
+.flips label{display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.flips input{flex:none;width:20px;height:20px;min-height:0;padding:0;margin:0;accent-color:#f2c230}
 .panel{display:grid;gap:16px}
 .step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
 .step h2{font-size:26px;margin-bottom:6px}
@@ -139,6 +142,7 @@ code{overflow-wrap:anywhere;font-size:13px}
       <button class="ghost" id="zeroBtn">Set level here</button>
     </div>
     <label class="sens" for="sens">Tilt sensitivity <input id="sens" type="range" min="0.4" max="2" step="0.05" value="1.6"> <b id="sensVal">160%</b></label>
+    <div class="flips"><label><input type="checkbox" id="flipX"> Flip left/right</label><label><input type="checkbox" id="flipY"> Flip up/down</label></div>
     <p class="note" id="sensorMsg" style="text-align:center;max-width:44ch;margin:0">On a computer, drag on the board or use the arrow keys. A small hand-like wobble is added so it behaves like a real hand.</p>
   </section>
 
@@ -183,6 +187,14 @@ const IN_SMOOTH=0.15, SHOW_SENSOR=0.10, SHOW_DRAG=0.25;
 let gain=1.6, filt={x:0,y:0}, filtReady=false, lastAngle=null;
 const scrAngle=()=>{const o=screen.orientation;let a=o&&typeof o.angle==='number'?o.angle:(typeof window.orientation==='number'?window.orientation:0);return ((a%360)+360)%360};
 function toScreen(g,b){const a=scrAngle();if(a===90)return {x:b,y:-g};if(a===180)return {x:-g,y:-b};if(a===270)return {x:-b,y:g};return {x:g,y:b}}
+// Tilt from the direction of gravity, which stays smooth however the phone is held (raw beta/gamma jump when the phone is upright)
+function devTilt(beta,gamma){
+  const b=beta*Math.PI/180, g=gamma*Math.PI/180;
+  const ux=-Math.sin(g)*Math.cos(b), uy=Math.sin(b), uz=Math.cos(g)*Math.cos(b);
+  return {x:Math.asin(Math.max(-1,Math.min(1,-ux)))*180/Math.PI, y:Math.atan2(uy,uz)*180/Math.PI};
+}
+let flipX=1, flipY=1;
+const wrap=d=>d>180?d-360:(d<-180?d+360:d);
 let tilt={x:0,y:0}, shown={x:0,y:0}, raw={x:0,y:0}, base={x:0,y:0}, ang=-Math.PI/4;
 let sensorOn=false, gotEvent=false, dragging=false, ch=null, authed=false;
 const log=[];
@@ -201,12 +213,12 @@ $('pwForm').addEventListener('submit',e=>{
 // Sensor input
 function onOrient(e){
   if(e.gamma==null||e.beta==null)return;
-  gotEvent=true;raw=toScreen(e.gamma,e.beta);
+  gotEvent=true;const dv=devTilt(e.beta,e.gamma);raw=toScreen(dv.x,dv.y);
   const a=scrAngle();
   if(a!==lastAngle){lastAngle=a;filt={...raw};filtReady=true;if(sensorOn){base={...raw};tilt={x:0,y:0};noteRotation(a)}}
   if(!filtReady){filt={...raw};filtReady=true}
-  filt.x+=(raw.x-filt.x)*IN_SMOOTH;filt.y+=(raw.y-filt.y)*IN_SMOOTH;
-  if(sensorOn)tilt=clampBox((filt.x-base.x)*gain,(filt.y-base.y)*gain);
+  filt.x+=wrap(raw.x-filt.x)*IN_SMOOTH;filt.y+=wrap(raw.y-filt.y)*IN_SMOOTH;
+  if(sensorOn)tilt=clampBox(wrap(filt.x-base.x)*gain*flipX,wrap(filt.y-base.y)*gain*flipY);
 }
 function noteRotation(a){
   $('sensorMsg').textContent=a===0?'Tilt sensor active. Tilt the phone to steer the key.':'Your screen turned sideways, so the level was reset and the controls were remapped. To stop it turning, switch on rotation lock (iPhone: Portrait Orientation Lock in Control Center) and keep the phone flatter, like a tray.';
@@ -236,6 +248,8 @@ $('sensorBtn').addEventListener('click',async()=>{
 });
 $('zeroBtn').addEventListener('click',()=>{if(sensorOn){base={...filt}}tilt={x:0,y:0}});
 $('sens').addEventListener('input',()=>{gain=+$('sens').value;$('sensVal').textContent=Math.round(gain*100)+'%'});
+$('flipX').addEventListener('change',()=>{flipX=$('flipX').checked?-1:1});
+$('flipY').addEventListener('change',()=>{flipY=$('flipY').checked?-1:1});
 
 // Drag and keyboard input
 const svg=$('board');
