@@ -4,16 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tilt Factor Prototype</title>
-<meta name="claude:search" content="A prototype second login factor shaped like a bullseye bubble level. After a demo password, the person tilts their phone, or drags the bubble on a computer, to steer the bubble into a randomly placed target ring and hold it there. It records a motion signature (time to target, wobble, overshoots) and a proof hash for each attempt. Resembles a builder's spirit level or a tilt maze game.">
+<meta name="claude:search" content="A prototype second login factor played like archery. After a demo password, the person tilts their phone, or drags on a computer, to steer an arrow across a range board into a bullseye that appears at a random spot, and holds the arrow tip in the gold center. It records a motion signature (time to target, wobble, overshoots) and a proof hash for each attempt. Resembles a tilt maze or a dart game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* VOICE: workshop-practical, precise, a little playful
-   IDEA: a machinist's bullseye level set in a safety-yellow housing
-   PICTURE: big round vial, live bubble, dashed target ring that fills as you hold
-   COLOUR and TYPE: safety yellow housing, lime vial fluid, signal red for failure; Barlow Condensed + Inter
-   LAYOUT: yellow header band; level and controls side by side, stacked level-first on phones */
-:root{color-scheme:light dark;--bg:light-dark(#fbfaf5,#121410);--ink:light-dark(#1b1c17,#eceee4);--mute:light-dark(#5d5f55,#a3a699);--card:light-dark(#fff,#1b1e18);--line:light-dark(#dcdccf,#33372d);--yel:#f2c230;--yink:#231c00;--lime:#b9e04a;--red:#e2402b;--ok:#2f8a3a}
+   IDEA: an archery range board: the tilt steers an arrow, a bullseye pops up somewhere new each time
+   PICTURE: square green range board, five-ring bullseye, an arrow that turns the way it travels
+   COLOUR and TYPE: archery gold header, range green board, target rings white/black/blue/red/gold; Barlow Condensed + Inter
+   LAYOUT: gold header band; board and controls side by side, stacked board-first on phones */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf5,#121410);--ink:light-dark(#1b1c17,#eceee4);--mute:light-dark(#5d5f55,#a3a699);--card:light-dark(#fff,#1b1e18);--line:light-dark(#dcdccf,#33372d);--yel:#f2c230;--yink:#231c00;--red:#e2402b;--ok:#2f8a3a}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -35,14 +35,22 @@ button:disabled{opacity:.4;cursor:default}
 .top p{margin:6px 0 0;max-width:62ch}
 </style>
 <header class="band top">
-  <h1>Tilt factor: a bubble level as a second login step</h1>
-  <p>Enter the password, then steer the bubble into a target ring the server picked at random and hold it steady. Each attempt also records how you move.</p>
+  <h1>Tilt factor: steer the arrow into the bullseye</h1>
+  <p>Enter the password, then tilt to fly the arrow into a bullseye placed at a random spot and hold the tip in the gold. Hit it and the lock opens. Each attempt also records how you move.</p>
 </header>
 
 <style>
 .main{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);max-width:1240px;margin:0 auto;align-items:start}
-.vialwrap{display:grid;gap:12px;justify-items:center}
-#vial{width:min(100%,440px);aspect-ratio:1;touch-action:none;cursor:grab;display:block}
+.boardwrap{display:grid;gap:12px;justify-items:center}
+#board{width:min(100%,460px);aspect-ratio:1;touch-action:none;cursor:crosshair;display:block;user-select:none;-webkit-user-select:none}
+#shackle{stroke:#ffffff;stroke-opacity:.16;transform-box:view-box;transform-origin:108px 140px;transition:transform .7s cubic-bezier(.3,1.6,.5,1),stroke .4s,stroke-opacity .4s}
+#lockBody{fill:#ffffff;fill-opacity:.12;transition:fill .4s,fill-opacity .4s}
+#lockWord{fill:#ffffff;fill-opacity:.3;transition:fill .4s,fill-opacity .4s}
+#board.open #shackle{transform:translateY(-22px) rotate(-20deg);stroke:#f2c230;stroke-opacity:1}
+#board.open #lockBody{fill:#f2c230;fill-opacity:.95}
+#board.open #lockWord{fill:#ffffff;fill-opacity:1}
+#board.shake{animation:shake .4s}
+@keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 .read{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:center;color:var(--mute);font-variant-numeric:tabular-nums}
 .read b{color:var(--ink);font-weight:600}
 .panel{display:grid;gap:16px}
@@ -65,49 +73,68 @@ code{overflow-wrap:anywhere;font-size:13px}
 @media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}}
 </style>
 <main class="band main">
-  <section class="vialwrap" aria-label="Bubble level">
-    <svg id="vial" viewBox="0 0 300 300" role="img" aria-label="Bullseye level with a bubble and a target ring">
+  <section class="boardwrap" aria-label="Range board">
+    <svg id="board" viewBox="0 0 300 300" role="img" aria-label="Range board with a bullseye target and an arrow you steer by tilting">
       <defs>
-        <radialGradient id="fluid" cx="45%" cy="40%" r="70%">
-          <stop offset="0" stop-color="#e4f59e"/><stop offset=".7" stop-color="#b9e04a"/><stop offset="1" stop-color="#7fa82a"/>
-        </radialGradient>
-        <radialGradient id="bub" cx="38%" cy="35%" r="65%">
-          <stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#f6fbe6"/><stop offset="1" stop-color="#cfe39a"/>
-        </radialGradient>
-        <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="turf" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#3f7a3a"/><stop offset="1" stop-color="#25502a"/>
+        </linearGradient>
+        <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="#ffd95a"/><stop offset=".5" stop-color="#f2c230"/><stop offset="1" stop-color="#b88a10"/>
         </linearGradient>
+        <radialGradient id="gold" cx="40%" cy="35%" r="70%">
+          <stop offset="0" stop-color="#ffe47a"/><stop offset="1" stop-color="#e8b520"/>
+        </radialGradient>
       </defs>
-      <circle cx="150" cy="156" r="142" fill="#000" opacity=".12"/>
-      <circle cx="150" cy="150" r="142" fill="url(#rim)"/>
-      <circle cx="150" cy="150" r="124" fill="#2a2300"/>
-      <circle cx="150" cy="150" r="120" fill="url(#fluid)"/>
-      <g stroke="#3d4d10" stroke-opacity=".35" fill="none">
-        <circle cx="150" cy="150" r="33.3"/><circle cx="150" cy="150" r="66.7"/><circle cx="150" cy="150" r="100"/>
-        <line x1="30" y1="150" x2="270" y2="150"/><line x1="150" y1="30" x2="150" y2="270"/>
+      <rect x="4" y="8" width="292" height="292" rx="18" fill="#000" opacity=".15"/>
+      <rect x="0" y="0" width="300" height="300" rx="18" fill="url(#frame)"/>
+      <rect x="12" y="12" width="276" height="276" rx="10" fill="url(#turf)"/>
+      <g stroke="#ffffff" stroke-opacity=".10">
+        <line x1="50" y1="12" x2="50" y2="288"/><line x1="100" y1="12" x2="100" y2="288"/><line x1="150" y1="12" x2="150" y2="288"/><line x1="200" y1="12" x2="200" y2="288"/><line x1="250" y1="12" x2="250" y2="288"/>
+        <line x1="12" y1="50" x2="288" y2="50"/><line x1="12" y1="100" x2="288" y2="100"/><line x1="12" y1="150" x2="288" y2="150"/><line x1="12" y1="200" x2="288" y2="200"/><line x1="12" y1="250" x2="288" y2="250"/>
       </g>
-      <g font-size="9" fill="#3d4d10" fill-opacity=".7" font-family="Inter,sans-serif">
-        <text x="183" y="146">10°</text><text x="216" y="146">20°</text><text x="250" y="146">30°</text>
+      <g id="lock" aria-hidden="true">
+        <path id="shackle" d="M108 140 V100 A42 42 0 0 1 192 100 V140" fill="none" stroke-width="17" stroke-linecap="round"/>
+        <rect id="lockBody" x="78" y="136" width="144" height="112" rx="18"/>
+        <circle cx="150" cy="182" r="12" fill="#000" opacity=".28"/>
+        <rect x="145" y="186" width="10" height="30" rx="4" fill="#000" opacity=".28"/>
+        <text id="lockWord" x="150" y="268" text-anchor="middle" font-family="Barlow Condensed,Inter,sans-serif" font-weight="700" font-size="17" letter-spacing="1">LOCKED</text>
       </g>
+      <circle cx="150" cy="150" r="3" fill="#fff" opacity=".35"/>
       <g id="tgt" opacity="0">
-        <circle id="tring" r="13.3" fill="#fff" fill-opacity=".25" stroke="#1b1c17" stroke-width="2" stroke-dasharray="4 4"/>
-        <circle id="tprog" r="17" fill="none" stroke="#e2402b" stroke-width="4" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="0 107"/>
+        <circle r="52" fill="#000" opacity=".25" cy="4"/>
+        <circle r="50" fill="#f4f1e6" stroke="#1b1c17" stroke-opacity=".3"/>
+        <circle r="40" fill="#1b1c17"/>
+        <circle r="30" fill="#2a7fd4"/>
+        <circle r="20" fill="#e2402b"/>
+        <circle r="10" fill="url(#gold)"/>
+        <circle r="1.6" fill="#1b1c17" opacity=".6"/>
+        <circle id="tprog" r="13" fill="none" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round" transform="rotate(-90)" stroke-dasharray="0 82"/>
       </g>
-      <g id="bubble">
-        <circle r="17" fill="#000" opacity=".12" cy="2"/>
-        <circle r="16" fill="url(#bub)" stroke="#5d7a15" stroke-opacity=".5"/>
-        <ellipse rx="6" ry="3.5" cx="-5" cy="-7" fill="#fff" opacity=".9"/>
+      <g id="arrow">
+        <g id="arrowRot">
+          <g opacity=".25" transform="translate(3 5)">
+            <line x1="-48" y1="0" x2="-8" y2="0" stroke="#000" stroke-width="3"/>
+            <polygon points="0,0 -13,-6.5 -13,6.5" fill="#000"/>
+          </g>
+          <line x1="-48" y1="0" x2="-10" y2="0" stroke="#8a5a2b" stroke-width="3" stroke-linecap="round"/>
+          <polygon points="-40,0 -52,-9 -46,0" fill="#e2402b"/>
+          <polygon points="-40,0 -52,9 -46,0" fill="#e2402b"/>
+          <polygon points="-34,0 -45,-8 -40,0" fill="#ffffff"/>
+          <polygon points="-34,0 -45,8 -40,0" fill="#ffffff"/>
+          <polygon points="0,0 -13,-6.5 -10,0 -13,6.5" fill="#d9dde2" stroke="#3a3f45" stroke-width="1"/>
+          <circle r="2" fill="#ffffff"/>
+        </g>
       </g>
-      <ellipse cx="110" cy="80" rx="50" ry="18" fill="#fff" opacity=".18" transform="rotate(-30 110 80)"/>
     </svg>
     <div class="read" aria-live="off">
-      <span>Tilt X <b id="rx">0.0°</b></span><span>Tilt Y <b id="ry">0.0°</b></span><span>Input <b id="rmode">drag</b></span>
+      <span>Tilt X <b id="rx">0.0°</b></span><span>Tilt Y <b id="ry">0.0°</b></span><span>Ring <b id="rring">-</b></span><span>Input <b id="rmode">drag</b></span>
     </div>
     <div class="row" style="justify-content:center;margin:0">
       <button class="ghost" id="sensorBtn">Use phone tilt sensor</button>
       <button class="ghost" id="zeroBtn">Set level here</button>
     </div>
-    <p class="note" id="sensorMsg" style="text-align:center;max-width:44ch;margin:0">On a computer, drag the bubble or use the arrow keys. A small hand-like wobble is added so it behaves like a real hand.</p>
+    <p class="note" id="sensorMsg" style="text-align:center;max-width:44ch;margin:0">On a computer, drag on the board or use the arrow keys. A small hand-like wobble is added so it behaves like a real hand.</p>
   </section>
 
   <section class="panel">
@@ -123,9 +150,9 @@ code{overflow-wrap:anywhere;font-size:13px}
 
     <div class="step off" id="s2">
       <h2>2 · Something you have, and how you move</h2>
-      <p>Each challenge gets a fresh random target and a one-time code, so a recording of an earlier attempt won't pass. Hold the bubble inside the dashed ring for 1.5 seconds. You have 20 seconds.</p>
-      <p>Target <b id="tdesc">not issued yet</b> · Challenge code <code id="nonce">-</code></p>
-      <div class="row"><button id="goBtn" disabled>Issue tilt challenge</button></div>
+      <p>Each challenge puts the bullseye somewhere new and gets a one-time code, so a recording of an earlier attempt won't pass. Fly the arrow in and hold its tip in the gold for 1.5 seconds. You have 20 seconds.</p>
+      <p>Bullseye at <b id="tdesc">not placed yet</b> · Challenge code <code id="nonce">-</code></p>
+      <div class="row"><button id="goBtn" disabled>Place a bullseye</button></div>
       <p class="msg" id="chMsg"></p>
     </div>
 
@@ -133,7 +160,7 @@ code{overflow-wrap:anywhere;font-size:13px}
       <h2>3 · Result and motion signature</h2>
       <div class="verdict" id="verdict">Waiting</div>
       <div class="sig">
-        <div><b id="mTime">-</b><span>time to target</span></div>
+        <div><b id="mTime">-</b><span>time to the gold</span></div>
         <div><b id="mWob">-</b><span>wobble while holding</span></div>
         <div><b id="mOver">-</b><span>overshoots</span></div>
       </div>
@@ -146,12 +173,14 @@ code{overflow-wrap:anywhere;font-size:13px}
 <script>
 {
 const $=id=>document.getElementById(id);
-const S=100/30, TOL=4, HOLD=1500, LIMIT=20000, MAX=30;
-let tilt={x:0,y:0}, shown={x:0,y:0}, raw={x:0,y:0}, base={x:0,y:0};
+const S=100/30, HOLD=1500, LIMIT=20000, MAX=40;
+const RINGS=[[3,'Gold'],[6,'Red'],[9,'Blue'],[12,'Black'],[15,'White']];
+let tilt={x:0,y:0}, shown={x:0,y:0}, raw={x:0,y:0}, base={x:0,y:0}, ang=-Math.PI/4;
 let sensorOn=false, gotEvent=false, dragging=false, ch=null, authed=false;
 const log=[];
 const rnd=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/2**32};
-const clampMag=(x,y)=>{const m=Math.hypot(x,y);return m>MAX?{x:x*MAX/m,y:y*MAX/m}:{x,y}};
+const clampBox=(x,y)=>({x:Math.max(-MAX,Math.min(MAX,x)),y:Math.max(-MAX,Math.min(MAX,y))});
+const ringOf=d=>{for(const r of RINGS)if(d<=r[0])return r[1];return 'Miss'};
 
 // Step 1
 $('pwForm').addEventListener('submit',e=>{
@@ -166,7 +195,7 @@ $('pwForm').addEventListener('submit',e=>{
 function onOrient(e){
   if(e.gamma==null||e.beta==null)return;
   gotEvent=true;raw={x:e.gamma,y:e.beta};
-  if(sensorOn)tilt=clampMag(raw.x-base.x,raw.y-base.y);
+  if(sensorOn)tilt=clampBox(raw.x-base.x,raw.y-base.y);
 }
 $('sensorBtn').addEventListener('click',async()=>{
   try{
@@ -177,19 +206,19 @@ $('sensorBtn').addEventListener('click',async()=>{
     window.addEventListener('deviceorientation',onOrient);
     $('sensorMsg').textContent='Listening for the tilt sensor. Lay the phone flat, then tap "Set level here".';
     setTimeout(()=>{
-      if(gotEvent){sensorOn=true;base={...raw};$('rmode').textContent='sensor';$('sensorMsg').textContent='Tilt sensor active. Tilt the phone to move the bubble.'}
-      else $('sensorMsg').textContent='No tilt readings reached this page. Inside the Claude viewer the motion sensor is blocked, so open the downloaded HTML from your own https site to use the real sensor. Drag the bubble for now.';
+      if(gotEvent){sensorOn=true;base={...raw};$('rmode').textContent='sensor';$('sensorMsg').textContent='Tilt sensor active. Tilt the phone to fly the arrow.'}
+      else $('sensorMsg').textContent='No tilt readings reached this page. Inside the Claude viewer the motion sensor is blocked, so open this page from your own https site to use the real sensor. Drag on the board for now.';
     },1200);
-  }catch(err){$('sensorMsg').textContent='Tilt sensor permission was refused here. Drag the bubble instead.'}
+  }catch(err){$('sensorMsg').textContent='Tilt sensor permission was refused here. Drag on the board instead.'}
 });
-$('zeroBtn').addEventListener('click',()=>{if(sensorOn){base={...raw};tilt={x:0,y:0}}else tilt={x:0,y:0}});
+$('zeroBtn').addEventListener('click',()=>{if(sensorOn){base={...raw}}tilt={x:0,y:0}});
 
 // Drag and keyboard input
-const svg=$('vial');
+const svg=$('board');
 function fromPointer(e){
   const r=svg.getBoundingClientRect();
   const px=(e.clientX-r.left)/r.width*300-150, py=(e.clientY-r.top)/r.height*300-150;
-  tilt=clampMag(px/S,py/S);
+  tilt=clampBox(px/S,py/S);
 }
 svg.addEventListener('pointerdown',e=>{if(sensorOn)return;dragging=true;svg.setPointerCapture(e.pointerId);fromPointer(e)});
 svg.addEventListener('pointermove',e=>{if(dragging)fromPointer(e)});
@@ -198,40 +227,46 @@ svg.addEventListener('pointercancel',()=>dragging=false);
 window.addEventListener('keydown',e=>{
   if(sensorOn||e.target.tagName==='INPUT')return;
   const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
-  if(!k)return;e.preventDefault();tilt=clampMag(tilt.x+k[0],tilt.y+k[1]);
+  if(!k)return;e.preventDefault();tilt=clampBox(tilt.x+k[0],tilt.y+k[1]);
 });
 
-// Challenge
+// Challenge: place the bullseye at a random spot, fully on the board and away from the middle
 $('goBtn').addEventListener('click',()=>{
   if(!authed)return;
-  const a=rnd()*Math.PI*2, m=8+rnd()*14;
+  const lim=MAX-15;
+  let tx=0,ty=0;
+  do{tx=(rnd()*2-1)*lim;ty=(rnd()*2-1)*lim}while(Math.hypot(tx,ty)<12);
   const n=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(16).padStart(2,'0')).join('');
-  ch={nonce:n,tx:Math.cos(a)*m,ty:Math.sin(a)*m,start:performance.now(),first:null,enter:null,inside:false,overs:0,samples:[],hold:[]};
+  ch={nonce:n,tx:tx,ty:ty,start:performance.now(),first:null,enter:null,inside:false,overs:0,samples:[],hold:[]};
+  svg.classList.remove('open','shake');$('lockWord').textContent='LOCKED';
   $('nonce').textContent=n;
-  $('tdesc').textContent='X '+ch.tx.toFixed(1)+'°, Y '+ch.ty.toFixed(1)+'°';
-  $('tgt').setAttribute('transform','translate('+(150+ch.tx*S)+' '+(150+ch.ty*S)+')');
+  $('tdesc').textContent='X '+tx.toFixed(1)+'°, Y '+ty.toFixed(1)+'°';
+  $('tgt').setAttribute('transform','translate('+(150+tx*S)+' '+(150+ty*S)+')');
   $('tgt').setAttribute('opacity','1');
-  $('chMsg').textContent='Challenge issued. Steer into the ring and hold.';$('chMsg').className='msg';
+  $('chMsg').textContent='Bullseye placed. Fly the arrow in and hold the tip in the gold.';$('chMsg').className='msg';
   $('goBtn').disabled=true;
   $('s3').classList.remove('off');$('verdict').textContent='In progress';$('verdict').className='verdict';
 });
 
-async function finish(pass,now){
+async function finish(pass){
   const c=ch;ch=null;
-  $('goBtn').disabled=false;$('goBtn').textContent='Issue a new challenge';
-  $('tgt').setAttribute('opacity','0');$('tprog').setAttribute('stroke-dasharray','0 107');
+  $('goBtn').disabled=false;$('goBtn').textContent='Place a new bullseye';
+  $('tgt').setAttribute('opacity','0');$('tprog').setAttribute('stroke-dasharray','0 82');
+  $('rring').textContent='-';
   const ttt=c.first==null?null:(c.first-c.start)/1000;
   let wob=null;
   if(c.hold.length>2){
     const mx=c.hold.reduce((s,p)=>s+p.x,0)/c.hold.length, my=c.hold.reduce((s,p)=>s+p.y,0)/c.hold.length;
     wob=Math.sqrt(c.hold.reduce((s,p)=>s+(p.x-mx)**2+(p.y-my)**2,0)/c.hold.length);
   }
-  $('verdict').textContent=pass?'Verified':'Not verified';
+  if(pass){svg.classList.add('open');$('lockWord').textContent='UNLOCKED'}
+  else{svg.classList.remove('shake');void svg.getBoundingClientRect();svg.classList.add('shake')}
+  $('verdict').textContent=pass?'Bullseye. Unlocked':'Still locked';
   $('verdict').className='verdict '+(pass?'pass':'fail');
   $('mTime').textContent=ttt==null?'never':ttt.toFixed(2)+' s';
   $('mWob').textContent=wob==null?'-':wob.toFixed(2)+'°';
   $('mOver').textContent=c.overs;
-  $('chMsg').textContent=pass?'Held steady inside the target.':'Time ran out before a steady 1.5 s hold.';
+  $('chMsg').textContent=pass?'Held the tip in the gold.':'Time ran out before a steady 1.5 s hold in the gold.';
   $('chMsg').className='msg '+(pass?'good':'bad');
   let hash='-';
   try{
@@ -240,31 +275,41 @@ async function finish(pass,now){
     hash=Array.from(new Uint8Array(d),b=>b.toString(16).padStart(2,'0')).join('').slice(0,32)+'…';
   }catch(e){hash='unavailable in this browser'}
   $('proof').textContent=hash;
-  log.unshift((pass?'Pass':'Fail')+' ('+(ttt==null?'no entry':ttt.toFixed(1)+' s')+', '+c.overs+' overshoots)');
+  log.unshift((pass?'Pass':'Fail')+' ('+(ttt==null?'never reached gold':ttt.toFixed(1)+' s')+', '+c.overs+' overshoots)');
   $('history').textContent='Recent attempts: '+log.slice(0,5).join(' · ');
 }
 
 // Animation loop
-let last=performance.now();
 function frame(now){
-  const dt=now-last;last=now;
   let tx=tilt.x, ty=tilt.y;
   if(!sensorOn){tx+=(Math.sin(now/310)+Math.sin(now/170))*0.25;ty+=(Math.cos(now/270)+Math.sin(now/130))*0.25}
+  const px=shown.x, py=shown.y;
   shown.x+=(tx-shown.x)*0.25;shown.y+=(ty-shown.y)*0.25;
-  $('bubble').setAttribute('transform','translate('+(150+shown.x*S)+' '+(150+shown.y*S)+')');
+  const vx=shown.x-px, vy=shown.y-py;
+  if(Math.hypot(vx,vy)>0.08){
+    const want=Math.atan2(vy,vx);
+    let diff=want-ang;
+    while(diff>Math.PI)diff-=2*Math.PI;
+    while(diff<-Math.PI)diff+=2*Math.PI;
+    ang+=diff*0.18;
+  }
+  $('arrow').setAttribute('transform','translate('+(150+shown.x*S)+' '+(150+shown.y*S)+')');
+  $('arrowRot').setAttribute('transform','rotate('+(ang*180/Math.PI).toFixed(1)+')');
   $('rx').textContent=shown.x.toFixed(1)+'°';$('ry').textContent=shown.y.toFixed(1)+'°';
   if(ch){
     const t=now-ch.start;
     if(ch.samples.length<2000)ch.samples.push({t:Math.round(t),x:shown.x,y:shown.y});
-    const inside=Math.hypot(shown.x-ch.tx,shown.y-ch.ty)<=TOL;
+    const d=Math.hypot(shown.x-ch.tx,shown.y-ch.ty);
+    $('rring').textContent=ringOf(d);
+    const inside=d<=RINGS[0][0];
     if(inside&&!ch.inside){ch.enter=now;ch.hold=[];if(ch.first==null)ch.first=now}
     if(!inside&&ch.inside)ch.overs++;
     ch.inside=inside;
     let p=0;
     if(inside){ch.hold.push({x:shown.x,y:shown.y});p=Math.min(1,(now-ch.enter)/HOLD)}
-    $('tprog').setAttribute('stroke-dasharray',(p*106.8).toFixed(1)+' 107');
-    if(p>=1)finish(true,now);
-    else if(t>LIMIT)finish(false,now);
+    $('tprog').setAttribute('stroke-dasharray',(p*81.7).toFixed(1)+' 82');
+    if(p>=1)finish(true);
+    else if(t>LIMIT)finish(false);
   }
   requestAnimationFrame(frame);
 }
