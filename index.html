@@ -211,11 +211,39 @@ $('pwForm').addEventListener('submit',e=>{
 });
 
 // Sensor input
+// Full 3D orientation (W3C Z-X'-Y'' order) so steering works the same held flat or upright
+function rotM(al,be,ga){
+  const r=Math.PI/180, cA=Math.cos(al*r), sA=Math.sin(al*r), cB=Math.cos(be*r), sB=Math.sin(be*r), cG=Math.cos(ga*r), sG=Math.sin(ga*r);
+  return [cA*cG-sA*sB*sG, -cB*sA, cG*sA*sB+cA*sG,
+          cG*sA+cA*sB*sG, cA*cB, sA*sG-cA*cG*sB,
+          -cB*sG, sB, cB*cG];
+}
+// Rotation since 'Set level here', in the phone's own axes: x = turn about its up-down line, y = tip about its left-right line
+function relAngles(A,B){
+  const m=i=>A[i]*B[0]+A[3+i]*B[3]+A[6+i]*B[6];
+  const M=j=>[0,1,2].map(i=>A[i]*B[j]+A[3+i]*B[3+j]+A[6+i]*B[6+j]);
+  const c0=M(0),c1=M(1),c2=M(2);
+  const wy=(c2[0]-c0[2])/2, wx=(c1[2]-c2[1])/2;
+  const d=v=>Math.asin(Math.max(-1,Math.min(1,v)))*180/Math.PI;
+  return {x:d(wy),y:d(wx)};
+}
+let useRot=false, lastR=null, R0=null;
+function setLevel(){
+  if(useRot&&lastR){R0=lastR;raw={x:0,y:0};filt={x:0,y:0};filtReady=true;base={x:0,y:0}}
+  else base={...filt};
+  tilt={x:0,y:0};
+}
 function onOrient(e){
   if(e.gamma==null||e.beta==null)return;
-  gotEvent=true;const dv=devTilt(e.beta,e.gamma);raw=toScreen(dv.x,dv.y);
+  gotEvent=true;
+  useRot=e.alpha!=null;
+  if(useRot){
+    lastR=rotM(e.alpha,e.beta,e.gamma);
+    if(!R0)R0=lastR;
+    const d=relAngles(R0,lastR);raw=toScreen(d.x,d.y);
+  }else{const dv=devTilt(e.beta,e.gamma);raw=toScreen(dv.x,dv.y)}
   const a=scrAngle();
-  if(a!==lastAngle){lastAngle=a;filt={...raw};filtReady=true;if(sensorOn){base={...raw};tilt={x:0,y:0};noteRotation(a)}}
+  if(a!==lastAngle){const first=lastAngle===null;lastAngle=a;if(!first&&sensorOn){setLevel();noteRotation(a);return}}
   if(!filtReady){filt={...raw};filtReady=true}
   filt.x+=wrap(raw.x-filt.x)*IN_SMOOTH;filt.y+=wrap(raw.y-filt.y)*IN_SMOOTH;
   if(sensorOn)tilt=clampBox(wrap(filt.x-base.x)*gain*flipX,wrap(filt.y-base.y)*gain*flipY);
@@ -239,14 +267,14 @@ $('sensorBtn').addEventListener('click',async()=>{
     }
     window.addEventListener('deviceorientation',onOrient);
     tryLockPortrait();
-    $('sensorMsg').textContent='Listening for the tilt sensor. Hold the phone flat like a tray, then tap "Set level here".';
+    $('sensorMsg').textContent='Listening for the tilt sensor. Hold the phone however is comfortable, then tap "Set level here".';
     setTimeout(()=>{
-      if(gotEvent){sensorOn=true;base={...filt};$('rmode').textContent='sensor';$('sensorMsg').textContent='Tilt sensor active. Small tilts are enough. Tip: switch on rotation lock so the screen stays upright.'}
+      if(gotEvent){sensorOn=true;setLevel();$('rmode').textContent='sensor';$('sensorMsg').textContent='Tilt sensor active. Turn the phone left or right to steer, and tip the top toward or away from you to go down or up. Tap "Set level here" any time to re-center.'}
       else $('sensorMsg').textContent='No tilt readings reached this page. Inside the Claude viewer the motion sensor is blocked, so open this page from your own https site to use the real sensor. Drag on the board for now.';
     },1200);
   }catch(err){$('sensorMsg').textContent='Tilt sensor permission was refused here. Drag on the board instead.'}
 });
-$('zeroBtn').addEventListener('click',()=>{if(sensorOn){base={...filt}}tilt={x:0,y:0}});
+$('zeroBtn').addEventListener('click',()=>{if(sensorOn)setLevel();tilt={x:0,y:0}});
 $('sens').addEventListener('input',()=>{gain=+$('sens').value;$('sensVal').textContent=Math.round(gain*100)+'%'});
 $('flipX').addEventListener('change',()=>{flipX=$('flipX').checked?-1:1});
 $('flipY').addEventListener('change',()=>{flipY=$('flipY').checked?-1:1});
