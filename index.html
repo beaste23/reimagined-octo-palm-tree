@@ -53,6 +53,9 @@ button:disabled{opacity:.4;cursor:default}
 @keyframes shake{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 .read{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:center;color:var(--mute);font-variant-numeric:tabular-nums}
 .read b{color:var(--ink);font-weight:600}
+.sens{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px}
+.sens b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:3.5ch}
+.sens input{flex:none;width:170px;min-height:44px;padding:0;border:0;background:none;accent-color:#f2c230}
 .panel{display:grid;gap:16px}
 .step{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
 .step h2{font-size:26px;margin-bottom:6px}
@@ -134,6 +137,7 @@ code{overflow-wrap:anywhere;font-size:13px}
       <button class="ghost" id="sensorBtn">Use phone tilt sensor</button>
       <button class="ghost" id="zeroBtn">Set level here</button>
     </div>
+    <label class="sens" for="sens">Tilt sensitivity <input id="sens" type="range" min="0.4" max="1.2" step="0.05" value="1"> <b id="sensVal">100%</b></label>
     <p class="note" id="sensorMsg" style="text-align:center;max-width:44ch;margin:0">On a computer, drag on the board or use the arrow keys. A small hand-like wobble is added so it behaves like a real hand.</p>
   </section>
 
@@ -174,6 +178,10 @@ code{overflow-wrap:anywhere;font-size:13px}
 {
 const $=id=>document.getElementById(id);
 const S=100/30, HOLD=1500, LIMIT=20000, MAX=40;
+const IN_SMOOTH=0.18, SHOW_SENSOR=0.10, SHOW_DRAG=0.25;
+let gain=1, filt={x:0,y:0}, filtReady=false, lastAngle=null;
+const scrAngle=()=>{const o=screen.orientation;let a=o&&typeof o.angle==='number'?o.angle:(typeof window.orientation==='number'?window.orientation:0);return ((a%360)+360)%360};
+function toScreen(g,b){const a=scrAngle();if(a===90)return {x:b,y:-g};if(a===180)return {x:-g,y:-b};if(a===270)return {x:-b,y:g};return {x:g,y:b}}
 const RINGS=[[3,'Gold'],[6,'Red'],[9,'Blue'],[12,'Black'],[15,'White']];
 let tilt={x:0,y:0}, shown={x:0,y:0}, raw={x:0,y:0}, base={x:0,y:0}, ang=-Math.PI/4;
 let sensorOn=false, gotEvent=false, dragging=false, ch=null, authed=false;
@@ -194,8 +202,23 @@ $('pwForm').addEventListener('submit',e=>{
 // Sensor input
 function onOrient(e){
   if(e.gamma==null||e.beta==null)return;
-  gotEvent=true;raw={x:e.gamma,y:e.beta};
-  if(sensorOn)tilt=clampBox(raw.x-base.x,raw.y-base.y);
+  gotEvent=true;raw=toScreen(e.gamma,e.beta);
+  const a=scrAngle();
+  if(a!==lastAngle){lastAngle=a;filt={...raw};filtReady=true;if(sensorOn){base={...raw};tilt={x:0,y:0};noteRotation(a)}}
+  if(!filtReady){filt={...raw};filtReady=true}
+  filt.x+=(raw.x-filt.x)*IN_SMOOTH;filt.y+=(raw.y-filt.y)*IN_SMOOTH;
+  if(sensorOn)tilt=clampBox((filt.x-base.x)*gain,(filt.y-base.y)*gain);
+}
+function noteRotation(a){
+  $('sensorMsg').textContent=a===0?'Tilt sensor active. Tilt the phone to fly the arrow.':'Your screen turned sideways, so the level was reset and the controls were remapped. To stop it turning, switch on rotation lock (iPhone: Portrait Orientation Lock in Control Center) and keep the phone flatter, like a tray.';
+}
+async function tryLockPortrait(){
+  try{
+    if(screen.orientation&&screen.orientation.lock&&document.documentElement.requestFullscreen&&/Android/i.test(navigator.userAgent)){
+      await document.documentElement.requestFullscreen();
+      await screen.orientation.lock('portrait');
+    }
+  }catch(e){}
 }
 $('sensorBtn').addEventListener('click',async()=>{
   try{
@@ -204,14 +227,16 @@ $('sensorBtn').addEventListener('click',async()=>{
       if(r!=='granted')throw new Error('denied');
     }
     window.addEventListener('deviceorientation',onOrient);
-    $('sensorMsg').textContent='Listening for the tilt sensor. Lay the phone flat, then tap "Set level here".';
+    tryLockPortrait();
+    $('sensorMsg').textContent='Listening for the tilt sensor. Hold the phone flat like a tray, then tap "Set level here".';
     setTimeout(()=>{
-      if(gotEvent){sensorOn=true;base={...raw};$('rmode').textContent='sensor';$('sensorMsg').textContent='Tilt sensor active. Tilt the phone to fly the arrow.'}
+      if(gotEvent){sensorOn=true;base={...filt};$('rmode').textContent='sensor';$('sensorMsg').textContent='Tilt sensor active. Small tilts are enough. Tip: switch on rotation lock so the screen stays upright.'}
       else $('sensorMsg').textContent='No tilt readings reached this page. Inside the Claude viewer the motion sensor is blocked, so open this page from your own https site to use the real sensor. Drag on the board for now.';
     },1200);
   }catch(err){$('sensorMsg').textContent='Tilt sensor permission was refused here. Drag on the board instead.'}
 });
-$('zeroBtn').addEventListener('click',()=>{if(sensorOn){base={...raw}}tilt={x:0,y:0}});
+$('zeroBtn').addEventListener('click',()=>{if(sensorOn){base={...filt}}tilt={x:0,y:0}});
+$('sens').addEventListener('input',()=>{gain=+$('sens').value;$('sensVal').textContent=Math.round(gain*100)+'%'});
 
 // Drag and keyboard input
 const svg=$('board');
@@ -233,7 +258,7 @@ window.addEventListener('keydown',e=>{
 // Challenge: place the bullseye at a random spot, fully on the board and away from the middle
 $('goBtn').addEventListener('click',()=>{
   if(!authed)return;
-  const lim=MAX-15;
+  const lim=MAX-18;
   let tx=0,ty=0;
   do{tx=(rnd()*2-1)*lim;ty=(rnd()*2-1)*lim}while(Math.hypot(tx,ty)<12);
   const n=Array.from(crypto.getRandomValues(new Uint8Array(6)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -284,14 +309,15 @@ function frame(now){
   let tx=tilt.x, ty=tilt.y;
   if(!sensorOn){tx+=(Math.sin(now/310)+Math.sin(now/170))*0.25;ty+=(Math.cos(now/270)+Math.sin(now/130))*0.25}
   const px=shown.x, py=shown.y;
-  shown.x+=(tx-shown.x)*0.25;shown.y+=(ty-shown.y)*0.25;
+  const k=sensorOn?SHOW_SENSOR:SHOW_DRAG;
+  shown.x+=(tx-shown.x)*k;shown.y+=(ty-shown.y)*k;
   const vx=shown.x-px, vy=shown.y-py;
-  if(Math.hypot(vx,vy)>0.08){
+  if(Math.hypot(vx,vy)>0.12){
     const want=Math.atan2(vy,vx);
     let diff=want-ang;
     while(diff>Math.PI)diff-=2*Math.PI;
     while(diff<-Math.PI)diff+=2*Math.PI;
-    ang+=diff*0.18;
+    ang+=diff*0.10;
   }
   $('arrow').setAttribute('transform','translate('+(150+shown.x*S)+' '+(150+shown.y*S)+')');
   $('arrowRot').setAttribute('transform','rotate('+(ang*180/Math.PI).toFixed(1)+')');
